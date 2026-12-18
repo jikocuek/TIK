@@ -150,6 +150,7 @@ class _HomePageState extends State<HomePage> {
   String _errKey = 'err_generic';
   final Map<String, double> _prog = {};
   final Set<String> _done = {};
+  final ValueNotifier<int> _dl = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -165,6 +166,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     lang.removeListener(_onLang);
     _ctrl.dispose();
+    _dl.dispose();
     super.dispose();
   }
 
@@ -212,7 +214,9 @@ class _HomePageState extends State<HomePage> {
     final info = _info!;
     setState(() => _prog[key] = 0);
     void onP(double p) {
-      if (mounted) setState(() => _prog[key] = p);
+      if (!mounted) return;
+      _prog[key] = p;
+      _dl.value++;
     }
 
     try {
@@ -335,23 +339,8 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _topBar(),
-              const SizedBox(height: 36),
-              Text(tr('headline'),
-                      style: const TextStyle(
-                          fontSize: 36,
-                          height: 1.08,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -1.2))
-                  .animate()
-                  .fadeIn(duration: 500.ms)
-                  .slideY(begin: 0.06, curve: Curves.easeOutCubic),
-              const SizedBox(height: 12),
-              Text(tr('sub'),
-                      style: const TextStyle(
-                          fontSize: 15, height: 1.4, color: C.text2))
-                  .animate(delay: 80.ms)
-                  .fadeIn(duration: 500.ms),
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
+              _hero(),
               _input()
                   .animate(delay: 160.ms)
                   .fadeIn(duration: 500.ms)
@@ -366,9 +355,17 @@ class _HomePageState extends State<HomePage> {
                   .fadeIn(duration: 500.ms)
                   .slideY(begin: 0.08, curve: Curves.easeOutCubic),
               const SizedBox(height: 28),
-              AnimatedSwitcher(
+              AnimatedSize(
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 400),
                 switchInCurve: Curves.easeOutCubic,
+                layoutBuilder: (cur, prev) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [...prev, if (cur != null) cur],
+                ),
                 transitionBuilder: (c, a) => FadeTransition(
                   opacity: a,
                   child: SlideTransition(
@@ -379,7 +376,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 child: _body(),
-              ),
+              )),
               const SizedBox(height: 28),
               Text(tr('disclaimer'),
                   textAlign: TextAlign.center,
@@ -388,6 +385,41 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _hero() {
+    final idle = _phase == Phase.idle;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: idle
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 8),
+                  Text(tr('headline'),
+                          style: const TextStyle(
+                              fontSize: 34,
+                              height: 1.1,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -1.1))
+                      .animate()
+                      .fadeIn(duration: 500.ms)
+                      .slideY(begin: 0.06, curve: Curves.easeOutCubic),
+                  const SizedBox(height: 12),
+                  Text(tr('sub'),
+                          style: const TextStyle(
+                              fontSize: 15, height: 1.4, color: C.text2))
+                      .animate(delay: 80.ms)
+                      .fadeIn(duration: 500.ms),
+                ],
+              ),
+            )
+          : const SizedBox(width: double.infinity, height: 20),
     );
   }
 
@@ -605,7 +637,7 @@ class _HomePageState extends State<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         VideoPreview(key: ValueKey('vp-${i.id}'), url: i.play, cover: i.cover),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Row(
           children: [
             CircleAvatar(
@@ -621,6 +653,10 @@ class _HomePageState extends State<HomePage> {
                   style: const TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w600)),
             ),
+            if (i.duration > 0)
+              Text(
+                  '${i.duration ~/ 60}:${(i.duration % 60).toString().padLeft(2, '0')}',
+                  style: const TextStyle(fontSize: 13, color: C.text2)),
           ],
         ),
         if (i.title.isNotEmpty) ...[
@@ -641,7 +677,9 @@ class _HomePageState extends State<HomePage> {
                   letterSpacing: 0.8,
                   color: C.text2)),
         ),
-        GroupCard(children: [
+        ValueListenableBuilder<int>(
+          valueListenable: _dl,
+          builder: (_, __, ___) => GroupCard(children: [
           DownloadRow(
             icon: Icons.movie_outlined,
             title: tr('video'),
@@ -671,7 +709,7 @@ class _HomePageState extends State<HomePage> {
               done: _done.contains('audio'),
               onTap: () => _download('audio', i.music),
             ),
-        ]),
+        ])),
       ],
     )
         .animate(key: ValueKey('result-anim-${i.id}'))

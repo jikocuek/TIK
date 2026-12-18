@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
@@ -58,68 +56,71 @@ class _VideoPreviewState extends State<VideoPreview> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width - 40;
-    Widget child;
-    if (_ready) {
-      final ar = _c.value.aspectRatio == 0 ? 9 / 16 : _c.value.aspectRatio;
-      final h = math.min(width / ar, 460.0);
-      child = SizedBox(
-        key: const ValueKey('ready'),
-        height: h,
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: ar,
-            child: PlayerSurface(controller: _c, onFullscreen: _openFullscreen),
-          ),
-        ),
-      );
-    } else {
-      child = SizedBox(
-        key: const ValueKey('wait'),
-        height: 360,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (widget.cover.isNotEmpty)
-              Opacity(
-                opacity: 0.35,
-                child: Image.network(widget.cover,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-              ),
-            Center(
-              child: _failed
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.videocam_off_outlined,
-                            color: C.text2, size: 30),
-                        const SizedBox(height: 8),
-                        Text(tr('preview_err'),
-                            style: const TextStyle(color: C.text2)),
-                      ],
-                    )
-                  : const LogoLoader(size: 44),
-            ),
-          ],
-        ),
-      );
+    final mq = MediaQuery.sizeOf(context);
+    final maxW = mq.width - 40;
+    final maxH = mq.height * 0.52;
+    final ar = _ready
+        ? (_c.value.aspectRatio == 0 ? 9 / 16 : _c.value.aspectRatio)
+        : 9 / 16;
+    double w = maxW;
+    double h = w / ar;
+    if (h > maxH) {
+      h = maxH;
+      w = h * ar;
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: C.line),
-        ),
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 350),
+    // Bingkai mengikuti rasio video asli: tanpa bar hitam, ukuran pas.
+    return Center(
+      child: RepaintBoundary(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 450),
           curve: Curves.easeOutCubic,
-          child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300), child: child),
+          width: w,
+          height: h,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: C.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: C.line),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (widget.cover.isNotEmpty)
+                Image.network(
+                  widget.cover,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              if (!_ready)
+                ColoredBox(color: Colors.black.withValues(alpha: 0.55)),
+              AnimatedOpacity(
+                opacity: _ready ? 1 : 0,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                child: _ready
+                    ? PlayerSurface(
+                        controller: _c, onFullscreen: _openFullscreen)
+                    : const SizedBox.shrink(),
+              ),
+              if (!_ready)
+                Center(
+                  child: _failed
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.videocam_off_outlined,
+                                color: C.text2, size: 30),
+                            const SizedBox(height: 8),
+                            Text(tr('preview_err'),
+                                style: const TextStyle(color: C.text2)),
+                          ],
+                        )
+                      : const LogoLoader(size: 44),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -204,9 +205,11 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
             duration: const Duration(milliseconds: 220),
             child: IgnorePointer(
               ignoring: !_visible,
-              child: ValueListenableBuilder<VideoPlayerValue>(
-                valueListenable: _c,
-                builder: (_, v, __) => _overlay(v),
+              child: LayoutBuilder(
+                builder: (_, box) => ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: _c,
+                  builder: (_, v, __) => _overlay(v, box.maxWidth < 280),
+                ),
               ),
             ),
           ),
@@ -215,7 +218,7 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
     );
   }
 
-  Widget _overlay(VideoPlayerValue v) {
+  Widget _overlay(VideoPlayerValue v, bool compact) {
     final dur = v.duration.inMilliseconds.toDouble();
     final max = dur <= 0 ? 1.0 : dur;
     final pos =
@@ -259,11 +262,13 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
             bottom: 4,
             child: Row(
               children: [
-                Text(_fmt(Duration(milliseconds: pos.round())),
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white)),
+                if (!compact)
+                  Text(_fmt(Duration(milliseconds: pos.round())),
+                      style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white)),
+                if (compact) const SizedBox(width: 8),
                 Expanded(
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
@@ -289,11 +294,12 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
                     ),
                   ),
                 ),
-                Text(_fmt(v.duration),
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white)),
+                if (!compact)
+                  Text(_fmt(v.duration),
+                      style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white)),
                 _icon(
                   v.volume == 0
                       ? Icons.volume_off_rounded
