@@ -40,9 +40,18 @@ jobs:
 
       - run: flutter pub get
 
+      # Cache dependensi Gradle agar tidak selalu unduh ulang dari Maven
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Maven Central kadang membalas 429 (Too Many Requests), jadi dicoba ulang
       - name: Build release APK
         run: |
-          flutter build apk --release
+          for i in 1 2 3 4 5; do
+            if flutter build apk --release; then ok=1; break; fi
+            echo "Build gagal (percobaan $i), tunggu lalu coba lagi..."
+            sleep $((i * 45))
+          done
+          [ "${ok:-0}" = "1" ] || exit 1
           mv build/app/outputs/flutter-apk/app-release.apk TikDL.apk
 
       - uses: actions/upload-artifact@v4
